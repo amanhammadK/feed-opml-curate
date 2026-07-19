@@ -1,12 +1,28 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { processItem } from "./core.js";
-const server = new Server({ name: "server", version: "1.0.0" }, { capabilities: { tools: {} } });
-server.setRequestHandler("tools/list", async () => ({
-  tools: [{ name: "process", description: "Process input", inputSchema: { type: "object", properties: { input: { type: "string" } }, required: ["input"] } }]
+import { run } from "./workflow.js";
+
+export const server = new Server(
+  { name: "news-digest-workflow", version: "1.0.0" },
+  { capabilities: { tools: {} } }
+);
+
+server.setRequestHandler("list_tools", async () => ({
+  tools: [
+    {
+      name: "create_digest",
+      description: "Build a news digest from sources and summarize with an LLM",
+      inputSchema: { type: "object", properties: {          topics: { type: "string", description: "Comma-separated topics" },
+          maxItems: { type: "number", description: "Max stories to include" },
+      }, required: ["topics"] },
+    },
+  ],
 }));
-server.setRequestHandler("tools/call", async (req) => {
-  const { name, arguments: args } = req.params;
-  if (name === "process") return { content: [{ type: "text", text: JSON.stringify(await processItem(args.input)) }] };
-  throw new Error("Unknown tool: " + name);
+
+server.setRequestHandler("call_tool", async (request) => {
+  const { name, arguments: args } = request.params;
+  if (name === "create_digest") {
+    const result = await run(args);
+    return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+  }
+  throw new Error("Unknown tool");
 });
-export { server };
