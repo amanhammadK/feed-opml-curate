@@ -1,4 +1,5 @@
 import { fetchSources, summarize, publish } from "./activities/index.js";
+import { configured } from "./llm.js";
 
 export async function run(args: any): Promise<any> {
   const topics = (args.topics || "ai").split(",").map((s: string) => s.trim());
