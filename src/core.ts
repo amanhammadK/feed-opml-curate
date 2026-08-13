@@ -5,27 +5,92 @@ const SOURCE_AUTHORITY: Record<string, number> = {
   "techcrunch.com": 7.5, "theverge.com": 7, "arstechnica.com": 7.5,
   "wired.com": 7, "github.com": 8, "stackoverflow.com": 7.5,
   "hackernews.com": 7, "medium.com": 5, "dev.to": 5,
-  "reddit.com": 4, "twitter.com": 3, "youtube.com": 4,
+  "thenewstack.io": 7, "infoworld.com": 7, "zdnet.com": 7,
+  "engadget.com": 6.5, "gizmodo.com": 6, "tomsguide.com": 6,
+  "venturebeat.com": 7, "protocol.com": 7.5, "stratechery.com": 8,
+  "anandtech.com": 8.5, "semianalysis.com": 8.5, "platformer.news": 7,
+  "bloomberg.com": 9, "ft.com": 9, "economist.com": 9,
+  "cnbc.com": 8, "wsj.com": 9, "marketwatch.com": 7.5,
+  "politico.com": 8, "axios.com": 7.5, "thehill.com": 7,
+  "npr.org": 8.5, "pbs.org": 8.5, "apnews.com": 9.5,
+  "cnn.com": 7.5, "foxnews.com": 6, "msnbc.com": 6.5,
+  "usatoday.com": 7, "latimes.com": 7.5, "nypost.com": 6,
+  "dailymail.co.uk": 4, "mirror.co.uk": 4, "sun.co.uk": 3.5,
+  "sciencedaily.com": 6.5, "phys.org": 6.5, "techxplore.com": 6,
+  "mit.edu": 9, "stanford.edu": 9, "harvard.edu": 9,
+  "ieee.org": 8.5, "acm.org": 8.5, "dl.acm.org": 8,
+  "springer.com": 8.5, "elsevier.com": 8.5, "wiley.com": 8,
+  "reddit.com": 4, "twitter.com": 3, "youtube.com": 5,
+  "substack.com": 6, "ghost.io": 5, "notion.so": 5,
+  "arstechnica.com": 7.5, "extremetech.com": 6, "howtogeek.com": 6,
+  "liliputing.com": 5.5, "notebookcheck.net": 7, "videocardz.com": 6,
+  "videocardz.com": 6, "tomshardware.com": 7, "pcworld.com": 7,
+  "digitaltrends.com": 6, "androidauthority.com": 6.5, "9to5mac.com": 6,
+  "9to5google.com": 6, "appleinsider.com": 6, "macrumors.com": 5.5,
 };
 
 const TOPIC_KEYWORDS: Record<string, string[]> = {
-  "ai-ml": ["ai", "artificial intelligence", "machine learning", "ml", "llm", "gpt", "chatgpt", "openai", "deep learning", "neural", "transformer", "diffusion", "bert", "claude"],
-  "web-dev": ["javascript", "typescript", "react", "vue", "angular", "node", "deno", "bun", "webpack", "vite", "css", "html", "nextjs", "svelte"],
-  "cloud-infra": ["aws", "azure", "gcp", "kubernetes", "docker", "terraform", "cloud", "serverless", "lambda", "microservice", "devops", "ci/cd"],
+  "ai-ml": ["ai", "artificial intelligence", "machine learning", "ml", "llm", "gpt", "chatgpt", "neural", "transformer", "diffusion", "deep learning", "openai", "anthropic", "claude", "gemini"],
+  "web-dev": ["javascript", "typescript", "react", "vue", "angular", "node", "deno", "bun", "webpack", "vite", "css", "html", "nextjs", "svelte", "remix"],
+  "cloud-infra": ["aws", "azure", "gcp", "kubernetes", "docker", "terraform", "serverless", "cloud", "devops", "ci/cd", "lambda", "microservices"],
   "security": ["security", "vulnerability", "breach", "hack", "ransomware", "zero-day", "exploit", "encryption", "privacy", "gdpr", "cve"],
-  "startup": ["startup", "funding", "series", "ipo", "acquisition", "valuation", "vc", "investor", "seed", "unicorn", "billion", "million"],
+  "startup": ["startup", "funding", "series", "ipo", "acquisition", "valuation", "vc", "investor", "seed", "unicorn", "billion"],
   "hardware": ["chip", "processor", "gpu", "cpu", "nvidia", "amd", "intel", "apple", "silicon", "quantum", "battery", "ev"],
   "open-source": ["open source", "oss", "github", "git", "foss", "mit license", "apache", "linux", "kernel", "contributor"],
+  "space": ["spacex", "nasa", "rocket", "satellite", "mars", "orbit", "launch", "space", "telescope", "orbit"],
+  "climate": ["climate", "sustainability", "renewable", "carbon", "solar", "wind", "green", "pollution", "emissions"],
+  "biotech": ["biotech", "crispr", "gene", "pharmaceutical", "drug", "fda", "clinical", "vaccine", "mrna", "protein"],
 };
 
-const SENTIMENT_WORDS: Record<string, number> = {
-  "positive": ["launch", "release", "announce", "breakthrough", "milestone", "success", "growth", "record", "innovation", "improve", "faster", "better", "new", "impressive"],
-  "negative": ["crash", "breach", "fail", "layoff", "shutdown", "delay", "controversy", "problem", "bug", "vulnerability", "decline", "loss", "risk", "threat"],
-};
+const SENTIMENT_POSITIVE = [
+  "launch", "release", "announce", "breakthrough", "milestone", "success",
+  "growth", "record", "innovation", "improve", "faster", "better", "new",
+  "impressive", "revenue", "profit", "funding", "partnership", "launch",
+];
+const SENTIMENT_NEGATIVE = [
+  "crash", "breach", "fail", "layoff", "shutdown", "delay",
+  "controversy", "problem", "bug", "vulnerability", "decline", "loss",
+  "risk", "threat", "outage", "scandal", "lawsuit", "recall",
+];
+
+function tokenize(text: string): string[] {
+  return text.toLowerCase().replace(/[^a-z0-9\s-]/g, "").split(/\s+/).filter(w => w.length > 2);
+}
+
+function jaccardSimilarity(a: string[], b: string[]): number {
+  const setA = new Set(a);
+  const setB = new Set(b);
+  let intersection = 0;
+  for (const x of setA) if (setB.has(x)) intersection++;
+  const union = setA.size + setB.size - intersection;
+  return union === 0 ? 0 : intersection / union;
+}
+
+function cosineSimilarity(a: string[], b: string[]): number {
+  const freqA: Record<string, number> = {};
+  const freqB: Record<string, number> = {};
+  for (const w of a) freqA[w] = (freqA[w] || 0) + 1;
+  for (const w of b) freqB[w] = (freqB[w] || 0) + 1;
+  let dot = 0, normA = 0, normB = 0;
+  for (const w of new Set([...Object.keys(freqA), ...Object.keys(freqB)])) {
+    dot += (freqA[w] || 0) * (freqB[w] || 0);
+    normA += (freqA[w] || 0) ** 2;
+    normB += (freqB[w] || 0) ** 2;
+  }
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  return denom === 0 ? 0 : dot / denom;
+}
+
+function computeTextSimilarity(a: string, b: string): number {
+  const tokensA = tokenize(a);
+  const tokensB = tokenize(b);
+  const jac = jaccardSimilarity(tokensA, tokensB);
+  const cos = cosineSimilarity(tokensA, tokensB);
+  return jac * 0.4 + cos * 0.6;
+}
 
 function scoreStory(title: string, url: string, publishedAt: string): number {
   let score = 0;
-
   const t = title.toLowerCase();
   const trending = ["breaking", "launch", "new", "announce", "release", "major", "critical", "exclusive", "first", "record", "breakthrough"];
   const techHot = ["gpt", "llm", "ai", "openai", "google", "apple", "meta", "nvidia", "startup", "funding", "billion"];
@@ -66,6 +131,19 @@ function clusterByTopic(stories: { title: string; url: string; score: number }[]
       }
     }
 
+    if (bestMatches === 0) {
+      for (const [existingTopic, existingStories] of Object.entries(clusters)) {
+        for (const existing of existingStories.slice(0, 3)) {
+          const sim = computeTextSimilarity(story.title, existing.title);
+          if (sim > 0.4) {
+            bestTopic = existingTopic;
+            break;
+          }
+        }
+        if (bestTopic !== "general") break;
+      }
+    }
+
     if (!clusters[bestTopic]) clusters[bestTopic] = [];
     clusters[bestTopic].push(story);
   }
@@ -83,8 +161,8 @@ function analyzeTopicSentiment(stories: { title: string }[]): { score: number; l
 
   for (const story of stories) {
     const lower = story.title.toLowerCase();
-    const posMatches = SENTIMENT_WORDS.positive.filter(w => lower.includes(w)).length;
-    const negMatches = SENTIMENT_WORDS.negative.filter(w => lower.includes(w)).length;
+    const posMatches = SENTIMENT_POSITIVE.filter(w => lower.includes(w)).length;
+    const negMatches = SENTIMENT_NEGATIVE.filter(w => lower.includes(w)).length;
     if (posMatches > negMatches) positiveCount++;
     else if (negMatches > posMatches) negativeCount++;
   }
@@ -96,38 +174,146 @@ function analyzeTopicSentiment(stories: { title: string }[]): { score: number; l
   return { score: Math.round(score * 100) / 100, label, positiveCount, negativeCount };
 }
 
-function generateDigest(
+function detectTrends(stories: { title: string; publishedAt?: string }[]): { emerging: string[]; declining: string[]; stable: string[] } {
+  const now = Date.now();
+  const recentCutoff = now - 12 * 60 * 60 * 1000;
+  const olderCutoff = now - 48 * 60 * 60 * 1000;
+
+  const recentStories = stories.filter(s => s.publishedAt && new Date(s.publishedAt).getTime() > recentCutoff);
+  const olderStories = stories.filter(s => {
+    if (!s.publishedAt) return false;
+    const t = new Date(s.publishedAt).getTime();
+    return t > olderCutoff && t <= recentCutoff;
+  });
+
+  const countTopics = (list: { title: string }[]): Record<string, number> => {
+    const counts: Record<string, number> = {};
+    for (const s of list) {
+      const lower = s.title.toLowerCase();
+      for (const [topic, keywords] of Object.entries(TOPIC_KEYWORDS)) {
+        if (keywords.some(kw => lower.includes(kw))) {
+          counts[topic] = (counts[topic] || 0) + 1;
+        }
+      }
+    }
+    return counts;
+  };
+
+  const recentCounts = countTopics(recentStories);
+  const olderCounts = countTopics(olderStories);
+
+  const emerging: string[] = [];
+  const declining: string[] = [];
+  const stable: string[] = [];
+
+  for (const topic of Object.keys({ ...recentCounts, ...olderCounts })) {
+    const r = recentCounts[topic] || 0;
+    const o = olderCounts[topic] || 0;
+    if (r > o * 1.5 && r >= 2) emerging.push(topic);
+    else if (o > r * 1.5 && o >= 2) declining.push(topic);
+    else if (r > 0 || o > 0) stable.push(topic);
+  }
+
+  return { emerging, declining, stable };
+}
+
+function detectDuplicates(stories: { title: string; url: string; score: number }[]): { title: string; url: string; score: number; duplicates: string[] }[] {
+  const merged: { title: string; url: string; score: number; duplicates: string[] }[] = [];
+  const used = new Set<number>();
+
+  for (let i = 0; i < stories.length; i++) {
+    if (used.has(i)) continue;
+    const group = { ...stories[i], duplicates: [] as string[] };
+
+    for (let j = i + 1; j < stories.length; j++) {
+      if (used.has(j)) continue;
+      const sim = computeTextSimilarity(stories[i].title, stories[j].title);
+      if (sim > 0.6) {
+        group.duplicates.push(stories[j].title);
+        used.add(j);
+      }
+    }
+    merged.push(group);
+    used.add(i);
+  }
+
+  return merged;
+}
+
+function classifyCategory(title: string): string {
+  const lower = title.toLowerCase();
+  const categories: Record<string, string[]> = {
+    "Technology": ["ai", "software", "hardware", "chip", "programming", "code", "api", "cloud", "data", "cyber"],
+    "Business": ["funding", "ipo", "revenue", "profit", "acquisition", "merger", "startup", "valuation"],
+    "Science": ["research", "study", "discovery", "experiment", "physics", "chemistry", "biology", "space"],
+    "Politics": ["election", "policy", "congress", "senate", "president", "regulation", "law"],
+    "Health": ["health", "medical", "drug", "vaccine", "hospital", "patient", "disease"],
+    "Environment": ["climate", "environment", "sustainability", "carbon", "renewable", "pollution"],
+    "Entertainment": ["movie", "game", "music", "streaming", "content", "media"],
+    "Sports": ["game", "match", "tournament", "championship", "team", "player", "score"],
+  };
+
+  let bestCategory = "General";
+  let bestScore = 0;
+  for (const [cat, keywords] of Object.entries(categories)) {
+    const matches = keywords.filter(kw => lower.includes(kw)).length;
+    if (matches > bestScore) {
+      bestScore = matches;
+      bestCategory = cat;
+    }
+  }
+  return bestCategory;
+}
+
+function generateSummary(stories: { title: string; url: string; score: number }[], topic: string): string {
+  if (stories.length === 0) return "No stories in this topic.";
+  const topStories = stories.slice(0, 3);
+  const headlines = topStories.map(s => s.title).join("; ");
+  return `Top ${topic} stories: ${headlines}. ${stories.length} total stories tracked.`;
+}
+
+function formatRecency(publishedAt?: string): string {
+  if (!publishedAt) return "unknown";
+  const hours = (Date.now() - new Date(publishedAt).getTime()) / (1000 * 60 * 60);
+  if (hours < 1) return "just now";
+  if (hours < 24) return `${Math.round(hours)}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
+}
+
+function exportToMarkdown(
   clusters: Record<string, { title: string; url: string; score: number }[]>,
-  topics: string[],
-  maxPerTopic: number
+  sentimentByTopic: Record<string, any>,
+  trends: { emerging: string[]; declining: string[]; stable: string[] },
 ): string {
   const lines: string[] = [];
   lines.push("# News Digest");
-  lines.push(`Topics: ${topics.join(", ")}`);
   lines.push(`Generated: ${new Date().toISOString().split("T")[0]}`);
   lines.push("");
 
-  const sortedTopics = Object.entries(clusters)
-    .sort(([, a], [, b]) => b[0].length - a[0].length)
-    .sort(([, a], [, b]) => b.reduce((sum, s) => sum + s.score, 0) - a.reduce((sum, s) => sum + s.score, 0));
+  lines.push("## Trends");
+  if (trends.emerging.length) lines.push(`Emerging: ${trends.emerging.join(", ")}`);
+  if (trends.declining.length) lines.push(`Declining: ${trends.declining.join(", ")}`);
+  if (trends.stable.length) lines.push(`Stable: ${trends.stable.join(", ")}`);
+  lines.push("");
 
-  let rank = 1;
+  const sortedTopics = Object.entries(clusters)
+    .sort(([, a], [, b]) => b.length - a.length);
+
   for (const [topic, stories] of sortedTopics) {
-    const sentiment = analyzeTopicSentiment(stories);
-    const emoji = sentiment.label === "positive" ? "[+]" : sentiment.label === "negative" ? "[-]" : "[~]";
+    const sent = sentimentByTopic[topic];
+    const emoji = sent?.label === "positive" ? "[+]" : sent?.label === "negative" ? "[-]" : "[~]";
     lines.push(`## ${topic.charAt(0).toUpperCase() + topic.slice(1)} ${emoji}`);
-    lines.push(`Sentiment: ${sentiment.label} (${sentiment.positiveCount} positive, ${sentiment.negativeCount} negative)`);
+    lines.push(`Sentiment: ${sent?.label || "neutral"} (${sent?.positiveCount || 0} positive, ${sent?.negativeCount || 0} negative)`);
     lines.push("");
 
-    for (const story of stories.slice(0, maxPerTopic)) {
-      lines.push(`${rank}. ${story.title}`);
-      if (story.url) lines.push(`   ${story.url}`);
-      rank++;
+    for (const story of stories.slice(0, 5)) {
+      lines.push(`- **${story.title}**`);
+      if (story.url) lines.push(`  ${story.url}`);
     }
     lines.push("");
   }
 
-  return lines.join("\n").trim();
+  return lines.join("\n");
 }
 
 export async function processItem(input: string, params: any = {}): Promise<any> {
@@ -137,19 +323,18 @@ export async function processItem(input: string, params: any = {}): Promise<any>
 
   try {
     const parsed = JSON.parse(input);
-    topics = parsed.topics
-      ? (Array.isArray(parsed.topics) ? parsed.topics : String(parsed.topics).split(",").map((s: string) => s.trim()))
-      : topics;
+    topics = parsed.topics || topics;
     maxItems = Number(parsed.maxItems) || maxItems;
     format = parsed.format || format;
   } catch {
-    const t = input.split(",").map(s => s.trim()).filter(Boolean);
+    const t = input.split(",").map((s: string) => s.trim()).filter(Boolean);
     if (t.length > 0) topics = t;
   }
 
   const stories = (params.stories || []).map((s: any) => ({
     title: s.title || "",
     url: s.url || "",
+    publishedAt: s.publishedAt || "",
     score: scoreStory(s.title || "", s.url || "", s.publishedAt || ""),
   }));
 
@@ -162,17 +347,43 @@ export async function processItem(input: string, params: any = {}): Promise<any>
     sentimentByTopic[topic] = analyzeTopicSentiment(topicStories);
   }
 
-  const digest = generateDigest(clusters, topics, params.maxPerTopic || 3);
+  const trends = detectTrends(stories);
+  const deduplicated = detectDuplicates(topStories);
+  const categories = deduplicated.map(s => ({ ...s, category: classifyCategory(s.title) }));
+
+  const summaries: Record<string, string> = {};
+  for (const [topic, topicStories] of Object.entries(clusters)) {
+    summaries[topic] = generateSummary(topicStories, topic);
+  }
+
+  const markdown = exportToMarkdown(clusters, sentimentByTopic, trends);
 
   return {
-    status: "completed", input,
+    status: "completed",
+    input,
     topics,
     totalFetched: stories.length,
     includedInDigest: topStories.length,
-    digest,
-    topicsClustered: Object.keys(clusters).length,
+    clusters,
     sentimentByTopic,
-    topStories: topStories.slice(0, 5).map((s: any) => ({ title: s.title, url: s.url, score: s.score })),
+    trends,
+    deduplicatedCount: deduplicated.length,
+    duplicatesRemoved: stories.length - deduplicated.length,
+    categories,
+    summaries,
+    markdown,
+    topStories: topStories.slice(0, 5).map((s: any) => ({
+      title: s.title, url: s.url, score: s.score,
+      recency: formatRecency(s.publishedAt),
+      category: classifyCategory(s.title),
+    })),
     timestamp: new Date().toISOString(),
   };
 }
+
+export {
+  SOURCE_AUTHORITY, TOPIC_KEYWORDS, SENTIMENT_POSITIVE, SENTIMENT_NEGATIVE,
+  tokenize, jaccardSimilarity, cosineSimilarity, computeTextSimilarity,
+  scoreStory, clusterByTopic, analyzeTopicSentiment, detectTrends,
+  detectDuplicates, classifyCategory, generateSummary, formatRecency, exportToMarkdown,
+};
