@@ -381,9 +381,176 @@ export async function processItem(input: string, params: any = {}): Promise<any>
   };
 }
 
+function computeRelevanceScore(
+  title: string,
+  url: string,
+  publishedAt: string,
+  topics: string[],
+  recencyDecayHours: number = 48,
+): number {
+  let relevance = scoreStory(title, url, publishedAt);
+  const lower = title.toLowerCase();
+  let topicMatchBonus = 0;
+  for (const topic of topics) {
+    const keywords = TOPIC_KEYWORDS[topic] || [];
+    const matches = keywords.filter(kw => lower.includes(kw)).length;
+    topicMatchBonus += matches * 2;
+  }
+  relevance += topicMatchBonus;
+  if (publishedAt) {
+    const ageHours = (Date.now() - new Date(publishedAt).getTime()) / (1000 * 60 * 60);
+    const decay = Math.exp(-ageHours / recencyDecayHours);
+    relevance *= decay;
+  }
+  return Math.round(relevance * 100) / 100;
+}
+
+function analyzeSourceDiversity(stories: { url: string }[]): { uniqueDomains: number; topDomains: Record<string, number>; diversityScore: number } {
+  const domainCounts: Record<string, number> = {};
+  for (const story of stories) {
+    const hostname = story.url.replace(/^https?:\/\//, "").split("/")[0];
+    domainCounts[hostname] = (domainCounts[hostname] || 0) + 1;
+  }
+  const total = stories.length || 1;
+  const uniqueDomains = Object.keys(domainCounts).length;
+  const sortedDomains = Object.entries(domainCounts).sort(([, a], [, b]) => b - a);
+  const topDomains = Object.fromEntries(sortedDomains.slice(0, 10));
+  const shannonEntropy = -Object.values(domainCounts).reduce((sum, count) => {
+    const p = count / total;
+    return sum + (p > 0 ? p * Math.log2(p) : 0);
+  }, 0);
+  const maxEntropy = Math.log2(uniqueDomains || 1);
+  const diversityScore = maxEntropy > 0 ? Math.round((shannonEntropy / maxEntropy) * 100) / 100 : 0;
+  return { uniqueDomains, topDomains, diversityScore };
+}
+
+function computeWordFrequency(stories: { title: string }[]): Array<{ word: string; count: number; frequency: number }> {
+  const wordCounts: Record<string, number> = {};
+  let totalWords = 0;
+  const stopWords = new Set(["the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
+    "have", "has", "had", "do", "does", "did", "will", "would", "could", "should", "may",
+    "might", "shall", "can", "need", "dare", "ought", "used", "to", "of", "in", "for",
+    "on", "with", "at", "by", "from", "as", "into", "through", "during", "before", "after",
+    "above", "below", "between", "out", "off", "over", "under", "again", "further", "then",
+    "once", "here", "there", "when", "where", "why", "how", "all", "each", "every", "both",
+    "few", "more", "most", "other", "some", "such", "no", "nor", "not", "only", "own",
+    "same", "so", "than", "too", "very", "just", "because", "but", "and", "or", "if",
+    "while", "about", "up", "it", "its", "this", "that", "these", "those", "i", "me",
+    "my", "we", "our", "you", "your", "he", "him", "his", "she", "her", "they", "them",
+    "their", "what", "which", "who", "whom"]);
+  for (const story of stories) {
+    const tokens = tokenize(story.title);
+    for (const token of tokens) {
+      if (!stopWords.has(token) && token.length > 2) {
+        wordCounts[token] = (wordCounts[token] || 0) + 1;
+        totalWords++;
+      }
+    }
+  }
+  return Object.entries(wordCounts)
+    .map(([word, count]) => ({ word, count, frequency: Math.round((count / (totalWords || 1)) * 10000) / 100 }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 50);
+}
+
+function generateTimeline(stories: { title: string; publishedAt?: string; url: string; score: number }[]): Array<{ hour: string; count: number; avgScore: number; topStory: string }> {
+  const hourBuckets: Record<string, { count: number; totalScore: number; topStory: string; topScore: number }> = {};
+  for (const story of stories) {
+    if (!story.publishedAt) continue;
+    const date = new Date(story.publishedAt);
+    const hour = `${date.toISOString().split("T")[0]} ${date.getHours().toString().padStart(2, "0")}:00`;
+    if (!hourBuckets[hour]) hourBuckets[hour] = { count: 0, totalScore: 0, topStory: "", topScore: -Infinity };
+    hourBuckets[hour].count++;
+    hourBuckets[hour].totalScore += story.score;
+    if (story.score > hourBuckets[hour].topScore) {
+      hourBuckets[hour].topScore = story.score;
+      hourBuckets[hour].topStory = story.title;
+    }
+  }
+  return Object.entries(hourBuckets)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([hour, data]) => ({
+      hour,
+      count: data.count,
+      avgScore: Math.round((data.totalScore / data.count) * 10) / 10,
+      topStory: data.topStory,
+    }));
+}
+
+function exportToJson(clusters: Record<string, any[]>, sentimentByTopic: Record<string, any>, trends: any): string {
+  const output = {
+    generatedAt: new Date().toISOString(),
+    topicCount: Object.keys(clusters).length,
+    totalStories: Object.values(clusters).reduce((sum, arr) => sum + arr.length, 0),
+    topics: Object.entries(clusters).map(([topic, stories]) => ({
+      name: topic,
+      storyCount: stories.length,
+      sentiment: sentimentByTopic[topic],
+      stories: stories.slice(0, 5).map((s: any) => ({ title: s.title, url: s.url, score: s.score })),
+    })),
+    trends,
+  };
+  return JSON.stringify(output, null, 2);
+}
+
+function exportToPlainText(clusters: Record<string, any[]>, sentimentByTopic: Record<string, any>): string {
+  const lines: string[] = [];
+  lines.push("NEWS DIGEST");
+  lines.push(`Generated: ${new Date().toISOString().split("T")[0]}`);
+  lines.push("=".repeat(50));
+  for (const [topic, stories] of Object.entries(clusters)) {
+    const sent = sentimentByTopic[topic];
+    lines.push("");
+    lines.push(`${topic.toUpperCase()} (${sent?.label || "neutral"})`);
+    lines.push("-".repeat(40));
+    for (const story of stories.slice(0, 5)) {
+      lines.push(`  * ${story.title}`);
+      if (story.url) lines.push(`    ${story.url}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+function generateDigestStats(stories: any[], clusters: Record<string, any[]>, trends: any): {
+  totalStories: number;
+  topicsCovered: number;
+  avgScore: number;
+  topScore: number;
+  emergingTopics: number;
+  decliningTopics: number;
+  uniqueDomains: number;
+  timeSpan: string;
+} {
+  const scores = stories.map(s => s.score);
+  const avgScore = scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10 : 0;
+  const topScore = scores.length ? Math.max(...scores) : 0;
+  const domains = new Set(stories.map(s => {
+    try { return new URL(s.url).hostname; } catch { return "unknown"; }
+  }));
+  const timestamps = stories.filter(s => s.publishedAt).map(s => new Date(s.publishedAt).getTime());
+  let timeSpan = "unknown";
+  if (timestamps.length >= 2) {
+    const spanMs = Math.max(...timestamps) - Math.min(...timestamps);
+    const spanHours = Math.round(spanMs / (1000 * 60 * 60));
+    timeSpan = spanHours < 24 ? `${spanHours}h` : `${Math.round(spanHours / 24)}d`;
+  }
+  return {
+    totalStories: stories.length,
+    topicsCovered: Object.keys(clusters).length,
+    avgScore,
+    topScore,
+    emergingTopics: trends.emerging.length,
+    decliningTopics: trends.declining.length,
+    uniqueDomains: domains.size,
+    timeSpan,
+  };
+}
+
 export {
   SOURCE_AUTHORITY, TOPIC_KEYWORDS, SENTIMENT_POSITIVE, SENTIMENT_NEGATIVE,
   tokenize, jaccardSimilarity, cosineSimilarity, computeTextSimilarity,
   scoreStory, clusterByTopic, analyzeTopicSentiment, detectTrends,
   detectDuplicates, classifyCategory, generateSummary, formatRecency, exportToMarkdown,
+  computeRelevanceScore, analyzeSourceDiversity, computeWordFrequency,
+  generateTimeline, exportToJson, exportToPlainText, generateDigestStats,
 };
