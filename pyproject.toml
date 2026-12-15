@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "feed-opml-curate"
+version = "0.1.0"
+description = "OPML subscription auditor and local RSS/Atom digest compiler with topic ranking, duplicate collapsing, and Markdown/HTML newsletter output"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "Aman Hammad", email = "amanhammadk@gmail.com"},
+]
+keywords = ["opml", "rss", "atom", "curation", "markdown", "newsletter", "cli"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Text Processing :: Markup",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/amanhammadK/feed-opml-curate"
+Repository = "https://github.com/amanhammadK/feed-opml-curate"
+Issues = "https://github.com/amanhammadK/feed-opml-curate/issues"
+
+[project.scripts]
+feed-opml-curate = "feed_opml_curate.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
